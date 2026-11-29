@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1a73e8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="זימון קולי">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<title>זימון קולי</title>
+</head>
+<body>
+<h1>🗓️ זימון קולי <span id="who" class="small"></span></h1>
+
+<section id="setupView" hidden>
+  <div class="card">
+    <b>הגדרה חד-פעמית במכשיר הזה</b>
+    <label for="urlIn">כתובת השרת (מסתיימת ב-/exec)</label>
+    <input id="urlIn" type="url" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec">
+    <label for="pinIn">קוד כניסה</label>
+    <input id="pinIn" type="password" inputmode="numeric" autocomplete="off">
+    <div class="row"><button class="primary" id="saveBtn">שמירה וכניסה</button></div>
+    <div class="small">הכתובת והקוד נשמרים רק בטלפון הזה. הם לא מופיעים בקוד האתר.</div>
+  </div>
+</section>
+
+<section id="mainView" hidden>
+  <button id="rec" class="rec" type="button">🎤 הקישו ודברו</button>
+  <div class="small center">אחרי ההקלטה תוצג תצוגה מקדימה לאישור. שום דבר לא נשלח לפני אישור.</div>
+  <label for="text" class="small">או כתבו / הכתיבו כאן:</label>
+  <textarea id="text" placeholder="למשל: ארוחת שישי אצל ההורים ביום שישי בשבע, תזמין את אמא ואבא. או: בטל את הארוחה של שישי. או: העבר את הפגישה של מחר לשעה 5."></textarea>
+  <div class="row">
+    <button class="primary" id="prep" type="button">הבן ותן לי לאשר</button>
+    <button id="manual" type="button">מילוי ידני</button>
+  </div>
+  <div id="card"></div>
+  <div class="row foot"><button id="settingsBtn" type="button" class="link">הגדרות</button></div>
+</section>
+
+<div id="msg" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
