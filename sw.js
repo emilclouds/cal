@@ -1,6 +1,6 @@
 // Service worker מינימלי: מאפשר התקנה כאפליקציה ופתיחה מהירה. רשת קודם, מטמון כגיבוי.
 // קורא רק קבצים של האתר עצמו. בקשות לשרת (POST ל-script.google.com) לא עוברות כאן.
-const V = 'vc-v1';
+const V = 'vc-v2';
 const SHELL = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', e => {

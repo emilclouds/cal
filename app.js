@@ -70,7 +70,7 @@ async function init() {
   say('מתחבר...');
   const r = await call('getInit');
   if (!r.ok) { fail(r); return; }
-  CODES = r.codes; REM = r.reminderMin; $('who').textContent = '(' + r.who + ')';
+  CODES = r.codes; REM = r.reminderMin; $('who').textContent = r.who;
   $('setupView').hidden = true; $('mainView').hidden = false; say('');
   if (lsGet('vc_pin') !== PIN) say('שימו לב: הדפדפן לא שומר את ההגדרות, ויתבקש להזין אותן בכל פתיחה.', 'err');
 }
@@ -98,7 +98,7 @@ let recorder = null, stream = null, chunks = [], recTimer = null, recStart = 0, 
 function recLabel(on) {
   const b = $('rec');
   b.classList.toggle('on', on);
-  if (!on) b.textContent = '🎤 הקישו ודברו';
+  if (!on) $('recHint').textContent = 'הקישו ודברו';
 }
 
 async function startRec() {
@@ -122,7 +122,7 @@ async function startRec() {
   recLabel(true);
   const tick = () => {
     const s = Math.floor((Date.now() - recStart) / 1000);
-    $('rec').textContent = '⏹ מקליט... ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' (הקישו לסיום)';
+    $('recHint').textContent = 'מקליט ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' - הקישו לסיום';
   };
   tick(); recTick = setInterval(tick, 500);
   recTimer = setTimeout(stopRec, MAX_REC_MS);
