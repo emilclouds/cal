@@ -19,11 +19,12 @@ const uid = () => crypto.randomUUID ? crypto.randomUUID() : 'i' + Date.now().toS
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const at = s => { const [y, m, d] = s.split('-'); return new Date(+y, m - 1, +d, 12); };
 const plus = n => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
-const dateText = s => { if (!s) return ''; const n = Math.round((at(s) - at(plus(0))) / 864e5); if (n === 0) return 'היום'; if (n === 1) return 'מחר'; const d = at(s); return (n > 1 && n < 7 ? 'יום ' + DAYS[d.getDay()] + ' ' : '') + d.getDate() + '.' + (d.getMonth() + 1) + (d.getFullYear() !== new Date().getFullYear() ? '.' + d.getFullYear() : ''); };
+const dateText = s => { if (!s) return ''; const n = Math.round((at(s) - at(plus(0))) / 864e5); if (n === 0) return 'היום'; if (n === 1) return 'מחר'; if (n === -1) return 'אתמול'; const d = at(s); return (n > 1 && n < 7 ? 'יום ' + DAYS[d.getDay()] + ' ' : '') + d.getDate() + '.' + (d.getMonth() + 1) + (d.getFullYear() !== new Date().getFullYear() ? '.' + d.getFullYear() : ''); };
 const repText = t => t.repeat === 'weekly' && (t.base || t.due) ? 'כל יום ' + DAYS[at(t.base || t.due).getDay()] : t.repeat ? REP[t.repeat] || '' : '';
 const proj = id => S.projects.find(p => p.id === id);
-let tt, undoF;
-function toast(m, undo, label) { $('tmsg').textContent = m; undoF = undo; $('undo').textContent = label || 'בטל'; $('undo').hidden = !undo; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; }, label ? 60000 : undo ? 8000 : 5000); }
+let tt, undoF, fixF;
+function toast(m, undo, label, fix) { fixF = fix; $('tfix').hidden = !fix; $('tmsg').textContent = m; undoF = undo; $('undo').textContent = label || 'בטל'; $('undo').hidden = !undo; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; }, label ? 60000 : undo ? 8000 : 5000); }
+$('tfix').onclick = () => { $('toast').hidden = true; if (fixF) fixF(); };
 $('undo').onclick = () => { $('toast').hidden = true; if (undoF) undoF(); };
 document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
 
@@ -36,13 +37,20 @@ async function call(fn, ...args) {
   } catch (_) { return { ok: false, code: 'NET', message: 'אין חיבור לשרת. בדקו אינטרנט ונסו שוב.' }; }
   finally { clearTimeout(to); }
 }
-function take(r) { S = { me: r.me, people: r.people, projects: r.projects, tasks: r.tasks }; ls.set('cache', JSON.stringify(S)); $('net').hidden = true; render(); }
+const isNew = t => t.done !== '1' && Date.now() - Date.parse(t.createdAt) < 6e5;
+let shown = '';
+// הרשימה נבדקת כל חצי דקה. אם לא השתנה כלום, לא בונים את המסך מחדש.
+function take(r, force) {
+  S = { me: r.me, people: r.people, projects: r.projects, tasks: r.tasks }; $('net').hidden = true;
+  const j = JSON.stringify(S), sig = j + plus(0) + S.tasks.filter(isNew).length; if (sig === shown && !force) return;
+  ls.set('cache', j); render(); shown = sig;
+}
 // כל שינוי עובר כאן: מציג מיד, שולח, ומחזיר לאחור אם נכשל.
 async function change(fn, args, local) {
-  const before = S; if (local) { S = { ...S, tasks: local(S.tasks) }; render(); }
+  const before = S; if (local) { S = { ...S, tasks: local(S.tasks) }; render(); } change.err = null;
   const my = ++seq; pending++;
   const r = await call(fn, ...args); pending--;
-  if (!r.ok) { if (r.code === 'AUTH') { logout(r.message); return null; } if (local && my === seq) { S = before; render(); } toast(r.message); if (r.code === 'GONE') sync(); return null; }
+  if (!r.ok) { change.err = r; if (r.code === 'AUTH') { logout(r.message); return null; } if (local && my === seq) { S = before; render(); } toast(r.message); if (r.code === 'GONE') sync(); return null; }
   if (my === seq || !pending) take(r); return r;
 }
 async function sync() {
@@ -60,7 +68,7 @@ $('sform').onsubmit = async e => {
   const b = $('sform').querySelector('button'); b.disabled = true; $('smsg').textContent = 'מתחבר…'; [SERVER, PIN] = p;
   const r = await call('sync'); b.disabled = false;
   if (!r.ok) { SERVER = PIN = ''; $('smsg').textContent = r.message; return; }
-  ls.set('url', p[0]); ls.set('pin', p[1]); $('link').value = ''; start(); take(r); restore();
+  ls.set('url', p[0]); ls.set('pin', p[1]); $('link').value = ''; start(); take(r, true); restore();
   if (!ls.get('pin')) toast('הדפדפן לא שומר את הכניסה, ותצטרכו להדביק את הקישור בכל פתיחה.');
 };
 function start() { $('setup').hidden = true; $('app').hidden = false; }
@@ -84,62 +92,93 @@ function buckets(list) {
   const w = plus(7), m = plus(1);
   return [['באיחור', list.filter(t => t.due && t.due < now), 'late'], ['היום', list.filter(t => t.due === now)], ['מחר', list.filter(t => t.due === m)], ['בשבוע הקרוב', list.filter(t => t.due > m && t.due <= w)], ['בהמשך', list.filter(t => t.due > w)], ['ללא תאריך', list.filter(t => !t.due)]];
 }
+let pf = '';                 // הפרויקט שמסננים לפיו. '' הכול, '-' ללא פרויקט
+const tint = id => { const i = S.projects.findIndex(p => p.id === id); return i < 0 ? '' : 'c' + i % 7; };
+const bit = (x, c) => x ? el('span', { class: c || '' }, x) : '';
 function row(t) {
-  const done = t.done === '1', late = !done && t.due && t.due < plus(0), p = proj(t.project), g = $('group').value;
-  const c = el('input', { type: 'checkbox', id: 'c' + t.id, 'aria-label': 'בוצע: ' + t.title }); c.checked = done; c.onchange = () => toggle(t);
-  const when = [dateText(t.due), t.time, repText(t)].filter(Boolean).join(', ');
+  const done = t.done === '1', now = plus(0), late = !done && t.due && t.due < now, p = proj(t.project), g = $('group').value;
+  const c = el('input', { type: 'checkbox', id: 'c' + t.id, class: tint(t.project), 'aria-label': 'בוצע: ' + t.title }); c.checked = done; c.onchange = () => toggle(t, c);
+  const day = g === 'date' && !done && (t.due === now || t.due === plus(1)) ? '' : dateText(t.due);      // כבר כתוב בכותרת
   return el('div', { class: 't' + (done ? ' done' : '') }, el('label', {}, c),
     el('button', { class: 'b', id: 'b' + t.id, onclick: () => edit(t) }, el('b', {}, t.title), el('span', { class: 'm' },
-      el('span', {}, g === 'person' ? '' : t.assignee || ''), el('span', {}, g === 'project' ? '' : p ? p.name : ''),
-      el('span', {}, !done && Date.now() - Date.parse(t.createdAt) < 6e5 ? el('span', { class: 'fresh' }, 'חדש ') : '', !done && t.priority === 'high' ? el('span', { class: 'hot' }, 'דחוף ') : '', el('span', { class: late ? 'hot' : '' }, when), done && t.doneBy ? ' סומן על ידי ' + t.doneBy : ''))),
-    !done && t.due && t.due <= plus(0) ? el('button', { class: 'later', 'aria-label': 'דחייה למחר: ' + t.title, onclick: () => postpone(t) }, 'למחר') : '');
+      bit(isNew(t) && 'חדש', 'fresh'), bit(!done && t.priority === 'high' && 'דחוף', 'tag'), bit([day, t.time, repText(t)].filter(Boolean).join(', '), late ? 'hot' : ''),
+      bit(g !== 'person' && !who && t.assignee), bit(g !== 'project' && !pf && p && p.name, 'dot ' + tint(t.project)), bit(done && t.doneBy && 'סומן על ידי ' + t.doneBy)),
+      bit(!done && t.notes, 'n')),
+    !done && t.due && t.due <= now ? el('button', { class: 'later', 'aria-label': 'דחייה למחר: ' + t.title, onclick: () => postpone(t) }, 'למחר') : '');
+}
+const inWho = t => who === '-' ? !S.people.includes(t.assignee) : !who || t.assignee === who;
+const inProj = t => pf === '-' ? !proj(t.project) : !pf || t.project === pf;
+function chips(box, items, cur, set) {
+  $(box).replaceChildren(...items.filter(i => i[0] !== '-' || i[2] || cur === '-').map(([v, n, k, c], i) => el('button', { id: box + i, class: c || '', 'aria-pressed': String(cur === v), onclick: () => { set(v); render(); } }, n, ' ', el('span', {}, String(k)))));
 }
 function render() {
-  if (!S.me) return; if (who && who !== '-' && !S.people.includes(who)) who = '';
-  const focus = document.activeElement && document.activeElement.id, open = S.tasks.filter(t => t.done !== '1');
-  const cnt = n => open.filter(t => n === '-' ? !S.people.includes(t.assignee) : !n || t.assignee === n).length;
-  $('people').replaceChildren(...[['', 'כולם'], ...S.people.map(n => [n, n === S.me ? n + ' (אני)' : n]), ['-', 'ללא אחראי']].map(([v, n], i) => el('button', { id: 'who' + i, 'aria-pressed': String(who === v), onclick: () => { who = v; ls.set('who', v); render(); } }, n + ' ' + cnt(v))));
-  const fp = $('fproj').value; $('fproj').replaceChildren(new Option('הכול', ''), ...S.projects.map(p => new Option(p.name, p.id)), new Option('ללא פרויקט', '-')); $('fproj').value = fp; if ($('fproj').selectedIndex < 0) $('fproj').value = '';
-  const f = $('fproj').value, vis = S.tasks.filter(t => (who === '-' ? !S.people.includes(t.assignee) : !who || t.assignee === who) && (f === '-' ? !proj(t.project) : !f || t.project === f));
-  const now = plus(0), n = open.filter(t => t.due === now).length, l = open.filter(t => t.due && t.due < now).length;
-  $('sub').textContent = new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }) + (n ? ' · להיום ' + n : '') + (l ? ' · באיחור ' + l : '');
-  const todo = vis.filter(t => t.done !== '1').sort((a, b) => key(a) < key(b) ? -1 : 1), done = vis.filter(t => t.done === '1').sort((a, b) => a.doneAt < b.doneAt ? 1 : -1);
+  if (!S.me) return; shown = ''; if (who && who !== '-' && !S.people.includes(who)) who = ''; if (pf && pf !== '-' && !proj(pf)) pf = '';
+  const focus = document.activeElement && document.activeElement.id, open = S.tasks.filter(t => t.done !== '1'), forWho = open.filter(inProj), forProj = open.filter(inWho);
+  chips('people', [['', 'כולם', forWho.length], ...S.people.map(n => [n, n === S.me ? 'אני' : n, forWho.filter(t => t.assignee === n).length]), ['-', 'ללא אחראי', forWho.filter(t => !S.people.includes(t.assignee)).length]], who, v => { who = v; ls.set('who', v); });
+  if (S.projects.length) chips('projs', [['', 'הכול', forProj.length], ...S.projects.map(p => [p.id, p.name, forProj.filter(t => t.project === p.id).length, 'dot ' + tint(p.id)]), ['-', 'ללא פרויקט', forProj.filter(t => !proj(t.project)).length]], pf, v => { pf = v; });
+  else $('projs').replaceChildren(el('span', { class: 'soft' }, 'פרויקטים מסדרים משימות לפי נושא'));
+  const into = pf && pf !== '-' ? 'ייכנס לפרויקט "' + proj(pf).name + '", אלא אם תזכירו פרויקט אחר.' : '';
+  $('recHint').textContent = into ? 'דברו חופשי. מה שתגידו ' + into : HINT; $('textP').textContent = into ? 'מה שתכתבו ' + into : '';
+  const vis = S.tasks.filter(t => inWho(t) && inProj(t)), todo = vis.filter(t => t.done !== '1').sort((a, b) => key(a) < key(b) ? -1 : 1), done = vis.filter(t => t.done === '1').sort((a, b) => a.doneAt < b.doneAt ? 1 : -1);
+  const now = plus(0), n = todo.filter(t => t.due === now).length, l = todo.filter(t => t.due && t.due < now).length;
+  $('day').textContent = new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('sub').textContent = (n === 1 ? 'משימה אחת להיום' : n ? n + ' משימות להיום' : 'אין משימות להיום') + (l ? ', ' + l + ' באיחור' : '');
   const out = buckets(todo).filter(b => b[1].length).map(([name, list, c]) => el('section', {}, el('h2', { class: c || '' }, name, el('span', {}, String(list.length))), list.map(row)));
   if (Q.length) out.unshift(waiting());
-  if (!todo.length && !Q.length) out.push(el('p', { class: 'empty' }, S.tasks.length ? 'אין כאן משימות פתוחות.' : 'עדיין אין משימות. הקישו על "הקלטת משימות" ודברו חופשי.'));
-  if (done.length) { const d = el('details', {}, el('summary', {}, 'הושלמו ' + done.length), done.slice(0, 100).map(row)); d.open = openDone; d.ontoggle = () => { openDone = d.open; }; out.push(d); }
+  if (!todo.length && !Q.length) out.push(el('p', { class: 'empty' }, open.length ? 'אין משימות פתוחות בסינון הזה.' : S.tasks.length ? 'הכול בוצע.' : 'עדיין אין משימות. הקישו על "הקלטת משימות" ודברו חופשי.'));
+  if (done.length) { const d = el('details', {}, el('summary', {}, 'הושלמו לאחרונה', el('span', {}, String(done.length))), done.slice(0, 100).map(row)); d.open = openDone; d.ontoggle = () => { openDone = d.open; }; out.push(d); }
   $('list').replaceChildren(...out); if (focus && $(focus) && document.activeElement.id !== focus) $(focus).focus({ preventScroll: true });
 }
-$('fproj').onchange = render; $('group').value = ls.get('group') || 'date'; $('group').onchange = () => { ls.set('group', $('group').value); render(); };
+const HINT = $('recHint').textContent;
+$('group').value = ls.get('group') || 'date'; $('group').onchange = () => { ls.set('group', $('group').value); render(); };
 const patch = (id, o) => l => l.map(t => t.id === id ? { ...t, ...o } : t);
-async function toggle(t) {
-  const on = t.done !== '1'; const r = await change('toggle', [t.id, on], patch(t.id, { done: on ? '1' : '', doneAt: on ? new Date().toISOString() : '', doneBy: on ? S.me : '' }));
+async function toggle(t, c) {
+  const on = t.done !== '1'; if (on && c) { c.disabled = true; c.closest('.t').classList.add('bye'); await new Promise(y => setTimeout(y, 260)); }
+  const r = await change('toggle', [t.id, on], patch(t.id, { done: on ? '1' : '', doneAt: on ? new Date().toISOString() : '', doneBy: on ? S.me : '' }));
   if (r && on) toast(r.next ? 'הושלמה. הפעם הבאה: ' + dateText(r.next) : 'הושלמה', () => change('toggle', [t.id, false], patch(t.id, { done: '' })));
 }
 async function postpone(t) { const d = plus(1); if (await change('update', [t.id, { due: d }, 'postpone'], patch(t.id, { due: d }))) toast('נדחתה למחר', () => change('update', [t.id, { due: t.due }, 'postpone'], patch(t.id, { due: t.due }))); }
 
 /* ---------- עריכה ---------- */
-function fields(t, full) {
+// כפתורי בחירה במקום רשימה נפתחת: לחיצה אחת במקום שתיים
+function seg(opts, v) {
+  let cur = opts.some(o => o[0] === v) ? v : opts[0][0]; const node = el('div', { class: 'seg' });
+  const draw = () => [...node.children].forEach((b, i) => b.setAttribute('aria-pressed', String(opts[i][0] === cur)));
+  node.append(...opts.map(([k, n]) => el('button', { type: 'button', onclick: () => { cur = k; draw(); } }, n))); draw();
+  return { node, get value() { return cur; } };
+}
+function fields(t) {
   const sel = (o, v) => { const s = el('select', {}, o.map(([v, n]) => el('option', { value: v }, n))); s.value = v || ''; if (s.selectedIndex < 0) s.selectedIndex = 0; return s; };
-  const i = { title: el('input', { value: t.title || '', maxlength: 300, required: true }), assignee: sel([['', 'ללא אחראי'], ...S.people.map(n => [n, n])], t.assignee),
-    project: sel([['', 'ללא פרויקט'], ...(t.newProject ? [['+', 'חדש: ' + t.newProject]] : []), ...S.projects.map(p => [p.id, p.name]), ['++', '+ פרויקט חדש']], t.newProject ? '+' : t.project),
-    due: el('input', { type: 'date', value: t.due || '' }), time: el('input', { type: 'time', value: t.time || '' }), repeat: sel(Object.entries(REP), t.repeat), priority: sel(Object.entries(PRI), t.priority || 'normal'), notes: el('textarea', { rows: 2, maxlength: 1000 }) };
-  i.notes.value = t.notes || '';
-  const L = (n, k, w) => el('label', { class: w ? 'w' : '' }, n, i[k]), wd = el('span'), show = () => { wd.textContent = i.due.value ? ' (יום ' + DAYS[at(i.due.value).getDay()] + ')' : ''; }; i.due.oninput = show; show();
+  const i = { title: el('textarea', { rows: 1, maxlength: 300, required: true, id: 'etitle' }), assignee: seg([...S.people.map(n => [n, n]), ['', 'אף אחד']], S.people.includes(t.assignee) ? t.assignee : ''),
+    project: sel([['', 'ללא פרויקט'], ...S.projects.map(p => [p.id, p.name]), ['++', '+ פרויקט חדש']], t.project),
+    due: el('input', { type: 'date', value: t.due || '' }), time: el('input', { type: 'time', value: t.time || '' }), repeat: sel(Object.entries(REP), t.repeat), priority: seg(Object.entries(PRI), t.priority || 'normal'), notes: el('textarea', { rows: 2, maxlength: 1000 }) };
+  i.title.value = t.title || ''; i.notes.value = t.notes || ''; i.title.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('eform').requestSubmit(); } };
+  const L = (n, k, w) => el('label', { class: w ? 'w' : '' }, n, i[k]), G = (n, node) => el('div', { class: 'w g', role: 'group', 'aria-label': n }, el('span', {}, n), node);
+  const wd = el('span'), quick = [[plus(0), 'היום'], [plus(1), 'מחר'], [plus(7), 'עוד שבוע'], ['', 'בלי תאריך']], qb = quick.map(([d, n]) => el('button', { type: 'button', onclick: () => { i.due.value = d; show(); } }, n));
+  function show() { wd.textContent = i.due.value ? ' (יום ' + DAYS[at(i.due.value).getDay()] + ')' : ''; qb.forEach((b, j) => b.setAttribute('aria-pressed', String(quick[j][0] === i.due.value))); } i.due.oninput = show; show();
   const name = el('input', { maxlength: 60 }), np = el('label', { class: 'w', hidden: true }, 'שם הפרויקט החדש', name); i.project.onchange = () => { np.hidden = i.project.value !== '++'; if (!np.hidden) name.focus(); };
-  const box = el('div', { class: 'f' }, L('משימה', 'title', 1), L('אחראי', 'assignee'), L('פרויקט', 'project'), np, el('label', {}, 'תאריך', wd, i.due), L('שעה', 'time'), L('חזרה', 'repeat'), L('עדיפות', 'priority'), full || t.notes ? L('הערות', 'notes', 1) : '');
-  return { box, get() { const o = {}; for (const k in i) o[k] = i[k].value.trim(); o.newProject = o.project === '+' ? t.newProject : ''; if (o.newProject) o.project = ''; if (o.project === '++') { o.project = ''; o.open = name.value.trim(); } return o; } };
+  const box = el('div', { class: 'f' }, L('משימה', 'title', 1), G('אחראי', i.assignee.node), G('מתי', el('div', { class: 'seg' }, qb)), el('label', {}, 'תאריך', wd, i.due), L('שעה', 'time'), L('פרויקט', 'project'), L('חזרה', 'repeat'), np, G('עדיפות', i.priority.node), L('הערות', 'notes', 1));
+  return { box, get() { const o = {}; for (const k in i) o[k] = i[k].value.trim(); o.title = o.title.replace(/\s+/g, ' '); if (o.project === '++') { o.project = t.project || ''; o.open = name.value.trim(); } return o; } };
 }
 let cur, cf;
-function edit(t) { cur = t; cf = fields(t, true); $('editT').textContent = 'עריכת משימה'; $('efields').replaceChildren(cf.box); $('editDlg').showModal(); }
-$('eform').onsubmit = async e => { e.preventDefault(); const o = cf.get(), t = cur; if (!o.title) return; $('editDlg').close(); const open = o.open; delete o.open; if (open) { const p = await makeProj(open); if (!p) return; o.project = p.id; } if (await change('update', [t.id, o], patch(t.id, o))) toast('נשמר'); };
+function edit(t, draft) { cur = t; cf = fields(draft || t); $('efields').replaceChildren(cf.box); $('editDlg').showModal(); }
+$('eform').onsubmit = async e => {
+  e.preventDefault(); const v = cf.get(), t = cur, name = v.open, o = {}, was = {}; delete v.open; if (!v.title) return; $('editDlg').close();
+  // השמירה נכשלה: מה שהוקלד לא הולך לאיבוד
+  const again = () => { if (change.err && !['AUTH', 'GONE'].includes(change.err.code)) toast('לא נשמר. ' + change.err.message, () => edit(t, { ...t, ...v }), 'לעריכה'); };
+  if (name) { const p = await makeProj(name); if (!p) { again(); return; } v.project = p.id; }
+  // נשלח רק מה ששונה, כדי לא לדרוס שינוי שנעשה בינתיים בטלפון השני
+  for (const k of Object.keys(v)) if (v[k] !== (t[k] || '')) { o[k] = v[k]; was[k] = t[k] || ''; }
+  if (!Object.keys(o).length) return;
+  if (await change('update', [t.id, o], patch(t.id, o))) toast('נשמר', () => change('update', [t.id, was], patch(t.id, was))); else again();
+};
 $('edel').onclick = async () => { const t = cur; $('editDlg').close(); if (await change('remove', [t.id], l => l.filter(x => x.id !== t.id))) toast('נמחקה', () => change('restore', [t])); };
 
 /* ---------- תור: כל הקלטה או טקסט נשמרים במכשיר, נשלחים ברקע ונכנסים ישר לרשימה ---------- */
 let Q = [];
 const db = new Promise(y => { try { const r = indexedDB.open('mb_queue', 1); r.onupgradeneeded = () => r.result.createObjectStore('q', { keyPath: 'id' }); r.onsuccess = () => y(r.result); r.onerror = r.onblocked = () => y(null); } catch (_) { y(null); } });
 const store = async (how, arg) => { const d = await db; if (!d) return null; return new Promise(y => { try { const r = d.transaction('q', how === 'getAll' ? 'readonly' : 'readwrite').objectStore('q')[how](arg); r.onsuccess = () => y(r.result); r.onerror = () => y(null); } catch (_) { y(null); } }); };
-function queue(o, ready) { const q = { id: uid(), at: Date.now(), ...o }; Q.push(q); store('put', { ...q }); q.ready = ready; send(q); }
+function queue(o, ready) { const q = { id: uid(), at: Date.now(), proj: pf === '-' ? '' : pf, ...o }; Q.push(q); store('put', { ...q }); q.ready = ready; send(q); }
 function forget(q) { Q = Q.filter(x => x !== q); return store('delete', q.id); }
 async function send(q) {
   if (q.busy || !SERVER) return; q.busy = true; q.error = ''; q.tries = (q.tries || 0) + 1; clearTimeout(q.timer); render();
@@ -147,20 +186,25 @@ async function send(q) {
   if (q.raw) try { audio = await wav(new Blob([q.raw])); } catch (_) { q.busy = false; q.tries = 99; q.error = 'לא הצלחתי לקרוא את ההקלטה.'; render(); return; }
   // אם הסידור כבר הוכן בזמן הדיבור, נשאר רק להוסיף. המזהים קבועים, ולכן שליחה חוזרת לא מכפילה.
   const ready = q.ready && await q.ready; let r;
-  if (ready && ready.ok && ready.tasks.length && !(ready.open || []).length) { const l = ready.tasks.map((t, i) => ({ ...t, id: q.id + '-' + i })); r = await call('add', l); if (r.ok) { r.added = l.map(t => t.id); r.first = l[0].title; } }
-  else r = await call('quick', q.id, q.text || '', audio);
+  if (ready && ready.ok && ready.tasks.length && !(ready.open || []).length) { const l = ready.tasks.map((t, i) => ({ ...t, project: t.project || (t.newProject ? '' : q.proj || ''), id: q.id + '-' + i })); r = await call('add', l); if (r.ok) { r.added = l.map(t => t.id); r.first = l[0].title; } }
+  else r = await call('quick', q.id, q.text || '', audio, q.proj || '');
   q.busy = false;
   if (!r.ok) {
     if (r.code === 'AUTH') { logout(r.message); return; }
     q.error = r.message; if (q.tries < 6) q.timer = setTimeout(() => send(q), r.code === 'WAIT' ? 8000 : 20000); render(); return;
   }
-  await forget(q); if (pending) { render(); setTimeout(sync, 2500); } else { ++seq; take(r); }
+  await forget(q); if (pending) { render(); setTimeout(sync, 2500); } else { ++seq; take(r, true); }
   const n = r.added.length;
   const made = (r.made || []).join(', ');
   if (made && !n) toast('נפתח פרויקט: ' + made);
   else if (!n && (r.open || []).length) toast('הפרויקט כבר קיים: ' + r.open.join(', '));
   else if (!n) toast(r.again ? 'המשימות כבר ברשימה' : 'לא שמעתי דיבור בהקלטה.');
-  else toast((n === 1 ? 'נוספה: ' + r.first : 'נוספו ' + n + ' משימות') + (made ? '. נפתח פרויקט: ' + made : ''), async () => { for (const id of r.added) await change('remove', [id], l => l.filter(x => x.id !== id)); });
+  else {
+    const t = n === 1 && S.tasks.find(x => x.id === r.added[0]), p = t && proj(t.project), more = t ? [dateText(t.due), t.time, t.assignee, p && p.name].filter(Boolean).join(', ') : '';
+    const gone = S.tasks.filter(x => r.added.includes(x.id) && !(inWho(x) && inProj(x))).length;
+    toast((n === 1 ? 'נוספה: ' + r.first + (more ? ' (' + more + ')' : '') : 'נוספו ' + n + ' משימות') + (made ? '. נפתח פרויקט: ' + made : '') + (!gone ? '' : n > 1 && gone < n ? '. חלקן מוסתרות בסינון הנוכחי' : '. מוסתר בסינון הנוכחי'),
+      async () => { for (const id of r.added) await change('remove', [id], l => l.filter(x => x.id !== id)); }, '', t ? () => edit(S.tasks.find(x => x.id === t.id) || t) : null);
+  }
 }
 const resend = () => Q.forEach(q => { if (!q.busy && q.tries < 6) send(q); });
 window.addEventListener('online', resend); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resend(); });
@@ -249,10 +293,11 @@ async function wav(blob) {
 let pcur;
 const named = n => S.projects.find(p => p.name.trim().toLowerCase() === n.trim().toLowerCase());
 async function makeProj(n) { return named(n) || (await change('project', ['', n, '']) ? named(n) : null); }
-function editProj(p) { pcur = p; $('menuDlg').close(); $('projT').textContent = p ? 'עריכת פרויקט' : 'פרויקט חדש'; $('pname').value = p ? p.name : ''; $('phint').value = p ? p.hint : ''; $('pdel').hidden = !p; $('projDlg').showModal(); }
+function editProj(p) { pcur = p; $('menuDlg').close(); $('projT').textContent = p ? 'עריכת פרויקט' : 'פרויקט חדש'; $('pname').value = p ? p.name : ''; $('phint').value = p ? p.hint : ''; $('pdel').hidden = !p; $('projDlg').showModal(); if (!p) $('pname').focus(); }
 const mode = () => { $('mode').hidden = !SR; $('mode').textContent = ls.get('slow') === '1' ? 'מעבר לזיהוי מהיר בזמן הדיבור' : 'מעבר להקלטה רגילה (איטית יותר)'; };
 $('mode').onclick = () => { ls.set('slow', ls.get('slow') === '1' ? '' : '1'); mode(); };
-$('menuBtn').onclick = () => { mode(); $('phead').hidden = !S.projects.length; $('plist').replaceChildren(...S.projects.map(p => el('button', { onclick: () => editProj(p) }, p.name))); $('menuDlg').showModal(); };
+$('menuBtn').onclick = () => { mode(); $('phead').hidden = !S.projects.length; $('plist').replaceChildren(...S.projects.map(p => el('button', { class: 'dot ' + tint(p.id), onclick: () => editProj(p) }, p.name))); $('menuDlg').showModal(); };
+$('menuDlg').onclick = e => { if (e.target === $('menuDlg')) $('menuDlg').close(); };
 $('pnew').onclick = $('padd').onclick = () => editProj(null);
 $('pform').onsubmit = async e => { e.preventDefault(); const p = pcur; $('projDlg').close(); if (await change('project', [p ? p.id : '', $('pname').value, $('phint').value])) toast(p ? 'הפרויקט נשמר' : 'הפרויקט נפתח'); };
 $('pdel').onclick = async () => { const p = pcur; if ($('pdel').dataset.sure !== p.id) { $('pdel').dataset.sure = p.id; $('pdel').textContent = 'למחוק? המשימות יישארו'; return; } $('projDlg').close(); if (await change('dropProject', [p.id])) toast('הפרויקט נמחק. המשימות שלו נשארו.'); };

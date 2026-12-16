@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="משימות הבית">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="icon" href="../icon-192.png">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <title>משימות הבית</title>
 </head>
 <body>
@@ -30,17 +30,13 @@
 
 <div id="app" hidden>
   <header>
-    <div class="wrap top"><div><h1>משימות הבית</h1><p id="sub"></p></div><button id="menuBtn" aria-haspopup="dialog">תפריט</button></div>
+    <div class="wrap top"><div><h1>משימות הבית</h1><p id="day"></p><p id="sub"></p></div><button id="menuBtn" aria-haspopup="dialog">תפריט</button></div>
     <div class="wrap chips" id="people" role="group" aria-label="סינון לפי אדם"></div>
   </header>
   <main class="wrap">
-    <div class="bar">
-      <label>פרויקט<select id="fproj"></select></label>
-      <label>סידור לפי<select id="group"><option value="date">תאריך</option><option value="project">פרויקט</option><option value="person">אחראי</option></select></label>
-      <button id="padd" aria-label="פרויקט חדש">+ פרויקט</button>
-    </div>
+    <div class="bar"><div class="chips" id="projs" role="group" aria-label="סינון לפי פרויקט"></div><button id="padd" aria-label="פרויקט חדש">+ פרויקט</button></div>
     <p id="net" role="status" hidden></p>
-    <div id="list"></div>
+    <div class="box"><select id="group" aria-label="סידור הרשימה"><option value="date">לפי תאריך</option><option value="project">לפי פרויקט</option><option value="person">לפי אחראי</option></select><div id="list"></div></div>
   </main>
   <footer><div class="wrap"><button id="write">כתיבה</button><button id="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>הקלטת משימות</button></div></footer>
 </div>
@@ -50,21 +46,21 @@
   <button id="recAlt" hidden>הטקסט לא מופיע? מעבר להקלטה רגילה</button></dialog>
 
 <dialog id="textDlg" aria-labelledby="textT"><form id="tform"><h2 id="textT">כתיבת משימות</h2>
-  <label for="text">כתבו חופשי, גם כמה משימות יחד</label><textarea id="text" rows="5"></textarea>
+  <label for="text">כתבו חופשי, גם כמה משימות יחד</label><textarea id="text" rows="4"></textarea><p id="textP" class="soft"></p>
   <div class="row"><button class="primary">הוספה לרשימה</button><button type="button" data-close>ביטול</button></div></form></dialog>
 
-<dialog id="editDlg" aria-labelledby="editT"><form id="eform"><h2 id="editT"></h2><div id="efields"></div>
+<dialog id="editDlg" aria-labelledby="editT"><form id="eform"><h2 id="editT" tabindex="-1" autofocus>עריכת משימה</h2><div id="efields"></div>
   <div class="row"><button class="primary">שמירה</button><button type="button" data-close>ביטול</button><button type="button" class="danger" id="edel">מחיקה</button></div></form></dialog>
 
-<dialog id="projDlg" aria-labelledby="projT"><form id="pform"><h2 id="projT"></h2>
+<dialog id="projDlg" aria-labelledby="projT"><form id="pform"><h2 id="projT" tabindex="-1" autofocus></h2>
   <label for="pname">שם הפרויקט</label><input id="pname" maxlength="60" required>
   <label for="phint">מה שייך אליו? עוזר למיון האוטומטי</label><input id="phint" maxlength="200">
   <div class="row"><button class="primary">שמירה</button><button type="button" data-close>ביטול</button><button type="button" class="danger" id="pdel">מחיקה</button></div></form></dialog>
 
-<dialog id="menuDlg" aria-labelledby="menuT"><h2 id="menuT">תפריט</h2><p id="phead" class="soft">הפרויקטים שלכם. לחיצה על פרויקט פותחת עריכה ומחיקה.</p><div id="plist"></div>
-  <div class="stack"><button id="pnew">פרויקט חדש</button><button id="mail">שליחת אקסל למייל שלי עכשיו</button><button id="mode"></button><button id="logout" class="danger">ניתוק המכשיר הזה</button><button data-close>סגירה</button></div></dialog>
+<dialog id="menuDlg" aria-labelledby="menuT"><h2 id="menuT" tabindex="-1" autofocus>תפריט</h2><p id="phead" class="soft">לחיצה על פרויקט פותחת עריכה ומחיקה.</p><div id="plist"></div>
+  <div class="stack"><button id="pnew">+ פרויקט חדש</button><button id="mail">שליחת אקסל למייל שלי עכשיו</button><button id="mode"></button><button id="logout" class="danger">ניתוק המכשיר הזה</button><button data-close>סגירה</button></div></dialog>
 
-<div id="toast" role="status" hidden><span id="tmsg"></span><button id="undo">בטל</button></div>
-<script src="app.js?v=5"></script>
+<div id="toast" role="status" hidden><span id="tmsg"></span><button id="tfix" hidden>עריכה</button><button id="undo">בטל</button></div>
+<script src="app.js?v=6"></script>
 </body>
 </html>
