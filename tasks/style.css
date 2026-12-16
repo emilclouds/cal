@@ -25,6 +25,7 @@ header{background:var(--head);color:#fff;padding-block:max(18px,env(safe-area-in
 .t .b b{display:block;font-weight:600;overflow-wrap:anywhere}.t .m{display:flex;flex-wrap:wrap;gap:0 12px;color:var(--soft);font-size:14px}.t .hot{color:var(--red);font-weight:700}
 .done .b b{text-decoration:line-through;color:var(--soft)}
 .t .later{font-size:14px;padding:4px 10px;margin:4px 0;color:var(--link);min-height:40px;flex:none}
+.q{border-bottom:1px solid var(--line);padding:10px 4px}.q b,.q>span{display:block;overflow-wrap:anywhere}.q>span{color:var(--soft);font-size:14px}.q .hot{color:var(--red)}.fresh{color:var(--link);font-weight:700}
 .empty{padding:40px 0;color:var(--soft);text-align:center}
 footer{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding-block:10px max(10px,env(safe-area-inset-bottom))}
 footer .wrap{display:flex;gap:10px}#rec{flex:1;background:var(--go);border-color:var(--go);color:var(--goink);font-size:18px;min-height:56px;display:flex;align-items:center;justify-content:center;gap:8px}
@@ -33,9 +34,7 @@ dialog{width:min(560px,calc(100% - 20px));max-height:calc(100dvh - 24px);overflo
 #clock{font-size:52px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--go);text-align:center}
 #live{font-size:20px;max-height:40dvh;overflow:auto;overflow-wrap:anywhere}#recAlt{width:100%;margin-top:8px}
 .f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}.f .w{grid-column:1/-1}
-.card{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}.card .rm{color:var(--red);border:0;padding:4px 0;min-height:36px}
 #plist{display:grid;gap:6px}#plist button{text-align:start;overflow-wrap:anywhere}
-#prevDlg .row{position:sticky;bottom:-18px;background:var(--bg);padding:10px 0 18px;margin-bottom:-18px}
 #toast{position:fixed;inset-inline:12px;bottom:calc(88px + env(safe-area-inset-bottom));max-width:480px;margin:auto;background:#151d36;color:#fff;border:1px solid #55608a;border-radius:12px;padding:8px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px;z-index:5}#undo{border:0;color:#ffb39e}
 @media(min-width:760px){.t .b{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,380px);align-items:baseline;gap:12px}.t .m{display:grid;grid-template-columns:90px 130px 1fr}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

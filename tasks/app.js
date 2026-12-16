@@ -28,7 +28,7 @@ $('undo').onclick = () => { $('toast').hidden = true; if (undoF) undoF(); };
 document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
 
 async function call(fn, ...args) {
-  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), fn === 'understand' ? 100000 : 45000);
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), fn === 'understand' || fn === 'quick' ? 100000 : 45000);
   try {
     // text/plain: בקשה "פשוטה", כי Apps Script לא תומך ב-preflight
     const r = await fetch(SERVER, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, pin: PIN, args }), signal: ctl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
@@ -60,7 +60,7 @@ $('sform').onsubmit = async e => {
   const b = $('sform').querySelector('button'); b.disabled = true; $('smsg').textContent = 'מתחבר…'; [SERVER, PIN] = p;
   const r = await call('sync'); b.disabled = false;
   if (!r.ok) { SERVER = PIN = ''; $('smsg').textContent = r.message; return; }
-  ls.set('url', p[0]); ls.set('pin', p[1]); $('link').value = ''; start(); take(r);
+  ls.set('url', p[0]); ls.set('pin', p[1]); $('link').value = ''; start(); take(r); restore();
   if (!ls.get('pin')) toast('הדפדפן לא שומר את הכניסה, ותצטרכו להדביק את הקישור בכל פתיחה.');
 };
 function start() { $('setup').hidden = true; $('app').hidden = false; }
@@ -70,7 +70,7 @@ function boot() {
   if (link) { const p = parseLink(link); if (p[0] !== SERVER || p[1] !== PIN) { $('link').value = link; setup('הקישור נקלט. לחצו על "כניסה".'); return; } }
   if (!SERVER || !PIN) { setup(); return; }
   try { const c = JSON.parse(ls.get('cache')); if (c && c.me) S = c; } catch (_) { /* אין */ }
-  start(); if (S.me) render(); else $('list').replaceChildren(el('p', { class: 'empty' }, 'טוען משימות…')); sync();
+  start(); if (S.me) render(); else $('list').replaceChildren(el('p', { class: 'empty' }, 'טוען משימות…')); sync(); restore();
 }
 setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) sync(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
@@ -91,7 +91,7 @@ function row(t) {
   return el('div', { class: 't' + (done ? ' done' : '') }, el('label', {}, c),
     el('button', { class: 'b', id: 'b' + t.id, onclick: () => edit(t) }, el('b', {}, t.title), el('span', { class: 'm' },
       el('span', {}, g === 'person' ? '' : t.assignee || ''), el('span', {}, g === 'project' ? '' : p ? p.name : ''),
-      el('span', {}, !done && t.priority === 'high' ? el('span', { class: 'hot' }, 'דחוף ') : '', el('span', { class: late ? 'hot' : '' }, when), done && t.doneBy ? ' סומן על ידי ' + t.doneBy : ''))),
+      el('span', {}, !done && Date.now() - Date.parse(t.createdAt) < 6e5 ? el('span', { class: 'fresh' }, 'חדש ') : '', !done && t.priority === 'high' ? el('span', { class: 'hot' }, 'דחוף ') : '', el('span', { class: late ? 'hot' : '' }, when), done && t.doneBy ? ' סומן על ידי ' + t.doneBy : ''))),
     !done && t.due && t.due <= plus(0) ? el('button', { class: 'later', 'aria-label': 'דחייה למחר: ' + t.title, onclick: () => postpone(t) }, 'למחר') : '');
 }
 function render() {
@@ -105,7 +105,8 @@ function render() {
   $('sub').textContent = new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }) + (n ? ' · להיום ' + n : '') + (l ? ' · באיחור ' + l : '');
   const todo = vis.filter(t => t.done !== '1').sort((a, b) => key(a) < key(b) ? -1 : 1), done = vis.filter(t => t.done === '1').sort((a, b) => a.doneAt < b.doneAt ? 1 : -1);
   const out = buckets(todo).filter(b => b[1].length).map(([name, list, c]) => el('section', {}, el('h2', { class: c || '' }, name, el('span', {}, String(list.length))), list.map(row)));
-  if (!todo.length) out.push(el('p', { class: 'empty' }, S.tasks.length ? 'אין כאן משימות פתוחות.' : 'עדיין אין משימות. הקישו על "הקלטת משימות" ודברו חופשי.'));
+  if (Q.length) out.unshift(waiting());
+  if (!todo.length && !Q.length) out.push(el('p', { class: 'empty' }, S.tasks.length ? 'אין כאן משימות פתוחות.' : 'עדיין אין משימות. הקישו על "הקלטת משימות" ודברו חופשי.'));
   if (done.length) { const d = el('details', {}, el('summary', {}, 'הושלמו ' + done.length), done.slice(0, 100).map(row)); d.open = openDone; d.ontoggle = () => { openDone = d.open; }; out.push(d); }
   $('list').replaceChildren(...out); if (focus && $(focus) && document.activeElement.id !== focus) $(focus).focus({ preventScroll: true });
 }
@@ -133,32 +134,43 @@ function edit(t) { cur = t; cf = fields(t, true); $('editT').textContent = 'ער
 $('eform').onsubmit = async e => { e.preventDefault(); const o = cf.get(), t = cur; if (!o.title) return; $('editDlg').close(); if (await change('update', [t.id, o], patch(t.id, o))) toast('נשמר'); };
 $('edel').onclick = async () => { const t = cur; $('editDlg').close(); if (await change('remove', [t.id], l => l.filter(x => x.id !== t.id))) toast('נמחקה', () => change('restore', [t])); };
 
-/* ---------- הבנה ותצוגה מקדימה ---------- */
-let items = [];
-const working = m => { $('rec').disabled = $('write').disabled = !!m; $('rec').lastChild.textContent = m || 'הקלטת משימות'; };
+/* ---------- תור: כל הקלטה או טקסט נשמרים במכשיר, נשלחים ברקע ונכנסים ישר לרשימה ---------- */
+let Q = [];
+const db = new Promise(y => { try { const r = indexedDB.open('mb_queue', 1); r.onupgradeneeded = () => r.result.createObjectStore('q', { keyPath: 'id' }); r.onsuccess = () => y(r.result); r.onerror = r.onblocked = () => y(null); } catch (_) { y(null); } });
+const store = async (how, arg) => { const d = await db; if (!d) return null; return new Promise(y => { try { const r = d.transaction('q', how === 'getAll' ? 'readonly' : 'readwrite').objectStore('q')[how](arg); r.onsuccess = () => y(r.result); r.onerror = () => y(null); } catch (_) { y(null); } }); };
+function queue(o, ready) { const q = { id: uid(), at: Date.now(), ...o }; Q.push(q); store('put', { ...q }); q.ready = ready; send(q); }
+function forget(q) { Q = Q.filter(x => x !== q); return store('delete', q.id); }
+async function send(q) {
+  if (q.busy || !SERVER) return; q.busy = true; q.error = ''; q.tries = (q.tries || 0) + 1; clearTimeout(q.timer); render();
+  let audio = null;
+  if (q.raw) try { audio = await wav(new Blob([q.raw])); } catch (_) { q.busy = false; q.tries = 99; q.error = 'לא הצלחתי לקרוא את ההקלטה.'; render(); return; }
+  // אם הסידור כבר הוכן בזמן הדיבור, נשאר רק להוסיף. המזהים קבועים, ולכן שליחה חוזרת לא מכפילה.
+  const ready = q.ready && await q.ready; let r;
+  if (ready && ready.ok && ready.tasks.length) { const l = ready.tasks.map((t, i) => ({ ...t, id: q.id + '-' + i })); r = await call('add', l); if (r.ok) { r.added = l.map(t => t.id); r.first = l[0].title; } }
+  else r = await call('quick', q.id, q.text || '', audio);
+  q.busy = false;
+  if (!r.ok) {
+    if (r.code === 'AUTH') { logout(r.message); return; }
+    q.error = r.message; if (q.tries < 6) q.timer = setTimeout(() => send(q), r.code === 'WAIT' ? 8000 : 20000); render(); return;
+  }
+  await forget(q); if (pending) { render(); setTimeout(sync, 2500); } else { ++seq; take(r); }
+  const n = r.added.length;
+  if (!n) toast(r.again ? 'המשימות כבר ברשימה' : 'לא שמעתי דיבור בהקלטה.');
+  else toast(n === 1 ? 'נוספה: ' + r.first : 'נוספו ' + n + ' משימות', async () => { for (const id of r.added) await change('remove', [id], l => l.filter(x => x.id !== id)); });
+}
+const resend = () => Q.forEach(q => { if (!q.busy && q.tries < 6) send(q); });
+window.addEventListener('online', resend); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resend(); });
+async function restore() { for (const q of await store('getAll') || []) if (!Q.some(x => x.id === q.id)) { delete q.busy; delete q.timer; q.tries = 0; Q.push(q); send(q); } }
+function waiting() {
+  return el('section', {}, el('h2', {}, 'בדרך לרשימה', el('span', {}, String(Q.length))), Q.map(q => el('div', { class: 'q' }, el('b', {}, q.text || 'הקלטה של ' + mmss(q.secs)), el('span', { class: q.error ? 'hot' : '' }, q.busy ? 'מסדר ברקע…' : q.error + (q.tries < 6 ? ' ינסה שוב לבד.' : '')),
+    q.busy ? '' : el('div', { class: 'row' }, el('button', { onclick: () => { q.tries = 0; send(q); } }, 'ניסיון חוזר'), el('button', { class: 'danger', onclick: () => { clearTimeout(q.timer); forget(q); render(); } }, 'מחיקה')))));
+}
+const mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 const same = s => s.replace(/[\s.,!?]+/g, ' ').trim();
 let early = null;   // תשובה שכבר התבקשה בזמן הפסקה בדיבור
-async function understand(text, audio, spoken) {
-  working('מסדר למשימות…'); const slow = setTimeout(() => working('Gemini עמוס, עוד רגע…'), 12000);
-  let r = early && text && same(early.text) === same(text) ? await early.p : null; early = null;
-  if (!r || !r.ok) r = await call('understand', text, audio); clearTimeout(slow); working('');
-  if (!r.ok) { if (r.code === 'AUTH') logout(r.message); else { toast(r.message); if (text) { $('text').value = text; $('textDlg').showModal(); } else toast(r.message + ' ההקלטה נשמרה.', () => understand('', audio), 'ניסיון חוזר'); } return; }
-  if (!r.tasks.length) { toast(r.transcript ? 'לא מצאתי משימה. שמעתי: ' + r.transcript : 'לא שמעתי דיבור. נסו שוב קרוב יותר למיקרופון.'); return; }
-  $('text').value = ''; $('heard').textContent = (audio || spoken ? 'שמעתי: ' : 'כתבתם: ') + r.transcript;
-  items = r.tasks.map(t => ({ id: uid(), f: fields(t) })); drawPrev(); $('prevDlg').showModal();
-}
-function drawPrev() {
-  $('prev').replaceChildren(...items.map(x => el('div', { class: 'card' }, x.f.box, el('button', { class: 'rm', onclick: () => { items = items.filter(y => y !== x); if (items.length) drawPrev(); else $('prevDlg').close(); } }, 'הסרה'))));
-  $('prevAdd').textContent = items.length === 1 ? 'הוספת המשימה' : 'הוספת ' + items.length + ' משימות';
-}
-$('prevAdd').onclick = async () => {
-  const l = items.map(x => ({ ...x.f.get(), id: x.id })); if (l.some(t => !t.title)) { toast('יש משימה בלי תוכן.'); return; }
-  const mine = items, now = new Date().toISOString(); $('prevDlg').close();
-  if (await change('add', [l], x => x.concat(l.map(t => ({ ...t, done: '', createdAt: now, createdBy: S.me }))))) toast(l.length === 1 ? 'המשימה נוספה' : 'נוספו ' + l.length + ' משימות');
-  else if (SERVER && !document.querySelector('dialog[open]')) { items = mine; drawPrev(); $('prevDlg').showModal(); }
-};
+function understand(text) { const p = early && same(early.text) === same(text) ? early.p : null; early = null; queue({ text }, p); }
 $('write').onclick = () => { $('textDlg').showModal(); $('text').focus(); };
-$('tform').onsubmit = e => { e.preventDefault(); const t = $('text').value.trim(); if (!t) return; $('textDlg').close(); understand(t, null); };
+$('tform').onsubmit = e => { e.preventDefault(); const t = $('text').value.trim(); if (!t) return; $('textDlg').close(); $('text').value = ''; queue({ text: t }); };
 
 /* ---------- זיהוי דיבור בטלפון: הטקסט מופיע תוך כדי דיבור, ורק הוא נשלח ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -215,10 +227,9 @@ function end(k) { clearInterval(tick); if (recorder && recorder.state !== 'inact
 $('recStop').onclick = () => { if (ear) ear.stop(); else end(true); };
 const drop = () => { if (ear) ear.cancel(); else end(false); }; $('recCancel').onclick = drop; $('recDlg').oncancel = e => { e.preventDefault(); drop(); };
 async function recorded() {
-  const dur = Date.now() - t0; stream.getTracks().forEach(t => t.stop()); $('recDlg').close(); if (!keep) return;
-  if (dur < MIN_REC || !chunks.length) { toast('ההקלטה קצרה מדי.'); return; }
-  working('מכין את ההקלטה…'); let b; try { b = await wav(new Blob(chunks, { type: recorder.mimeType })); } catch (_) { working(''); toast('לא הצלחתי לעבד את ההקלטה. נסו שוב, או השתמשו ב"כתיבה".'); return; }
-  understand('', b);
+  const dur = Date.now() - t0, list = chunks, type = recorder.mimeType; stream.getTracks().forEach(t => t.stop()); $('recDlg').close(); if (!keep) return;
+  if (dur < MIN_REC || !list.length) { toast('ההקלטה קצרה מדי.'); return; }
+  queue({ raw: await new Blob(list, { type }).arrayBuffer(), secs: Math.round(dur / 1000) });
 }
 // WAV מונו 16kHz: נתמך ב-Gemini, וכ-2MB לדקה
 async function wav(blob) {

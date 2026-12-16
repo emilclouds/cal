@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="משימות הבית">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="icon" href="../icon-192.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 <title>משימות הבית</title>
 </head>
 <body>
@@ -50,10 +50,7 @@
 
 <dialog id="textDlg" aria-labelledby="textT"><form id="tform"><h2 id="textT">כתיבת משימות</h2>
   <label for="text">כתבו חופשי, גם כמה משימות יחד</label><textarea id="text" rows="5"></textarea>
-  <div class="row"><button class="primary">סדר למשימות</button><button type="button" data-close>ביטול</button></div></form></dialog>
-
-<dialog id="prevDlg" aria-labelledby="prevT"><h2 id="prevT">בדיקה לפני הוספה</h2><p id="heard" class="soft"></p><div id="prev"></div>
-  <div class="row"><button class="primary" id="prevAdd"></button><button data-close>ביטול</button></div></dialog>
+  <div class="row"><button class="primary">הוספה לרשימה</button><button type="button" data-close>ביטול</button></div></form></dialog>
 
 <dialog id="editDlg" aria-labelledby="editT"><form id="eform"><h2 id="editT"></h2><div id="efields"></div>
   <div class="row"><button class="primary">שמירה</button><button type="button" data-close>ביטול</button><button type="button" class="danger" id="edel">מחיקה</button></div></form></dialog>
@@ -67,6 +64,6 @@
   <div class="stack"><button id="pnew">פרויקט חדש</button><button id="mail">שליחת אקסל למייל שלי עכשיו</button><button id="mode"></button><button id="logout" class="danger">ניתוק המכשיר הזה</button><button data-close>סגירה</button></div></dialog>
 
 <div id="toast" role="status" hidden><span id="tmsg"></span><button id="undo">בטל</button></div>
-<script src="app.js"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
