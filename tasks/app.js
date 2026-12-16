@@ -99,7 +99,7 @@ function render() {
   const focus = document.activeElement && document.activeElement.id, open = S.tasks.filter(t => t.done !== '1');
   const cnt = n => open.filter(t => n === '-' ? !S.people.includes(t.assignee) : !n || t.assignee === n).length;
   $('people').replaceChildren(...[['', 'כולם'], ...S.people.map(n => [n, n === S.me ? n + ' (אני)' : n]), ['-', 'ללא אחראי']].map(([v, n], i) => el('button', { id: 'who' + i, 'aria-pressed': String(who === v), onclick: () => { who = v; ls.set('who', v); render(); } }, n + ' ' + cnt(v))));
-  const fp = $('fproj').value; $('fproj').replaceChildren(new Option('כל הפרויקטים', ''), ...S.projects.map(p => new Option(p.name, p.id)), new Option('ללא פרויקט', '-')); $('fproj').value = fp; if ($('fproj').selectedIndex < 0) $('fproj').value = '';
+  const fp = $('fproj').value; $('fproj').replaceChildren(new Option('הכול', ''), ...S.projects.map(p => new Option(p.name, p.id)), new Option('ללא פרויקט', '-')); $('fproj').value = fp; if ($('fproj').selectedIndex < 0) $('fproj').value = '';
   const f = $('fproj').value, vis = S.tasks.filter(t => (who === '-' ? !S.people.includes(t.assignee) : !who || t.assignee === who) && (f === '-' ? !proj(t.project) : !f || t.project === f));
   const now = plus(0), n = open.filter(t => t.due === now).length, l = open.filter(t => t.due && t.due < now).length;
   $('sub').textContent = new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }) + (n ? ' · להיום ' + n : '') + (l ? ' · באיחור ' + l : '');
@@ -122,16 +122,17 @@ async function postpone(t) { const d = plus(1); if (await change('update', [t.id
 function fields(t, full) {
   const sel = (o, v) => { const s = el('select', {}, o.map(([v, n]) => el('option', { value: v }, n))); s.value = v || ''; if (s.selectedIndex < 0) s.selectedIndex = 0; return s; };
   const i = { title: el('input', { value: t.title || '', maxlength: 300, required: true }), assignee: sel([['', 'ללא אחראי'], ...S.people.map(n => [n, n])], t.assignee),
-    project: sel([['', 'ללא פרויקט'], ...(t.newProject ? [['+', 'חדש: ' + t.newProject]] : []), ...S.projects.map(p => [p.id, p.name])], t.newProject ? '+' : t.project),
+    project: sel([['', 'ללא פרויקט'], ...(t.newProject ? [['+', 'חדש: ' + t.newProject]] : []), ...S.projects.map(p => [p.id, p.name]), ['++', '+ פרויקט חדש']], t.newProject ? '+' : t.project),
     due: el('input', { type: 'date', value: t.due || '' }), time: el('input', { type: 'time', value: t.time || '' }), repeat: sel(Object.entries(REP), t.repeat), priority: sel(Object.entries(PRI), t.priority || 'normal'), notes: el('textarea', { rows: 2, maxlength: 1000 }) };
   i.notes.value = t.notes || '';
   const L = (n, k, w) => el('label', { class: w ? 'w' : '' }, n, i[k]), wd = el('span'), show = () => { wd.textContent = i.due.value ? ' (יום ' + DAYS[at(i.due.value).getDay()] + ')' : ''; }; i.due.oninput = show; show();
-  const box = el('div', { class: 'f' }, L('משימה', 'title', 1), L('אחראי', 'assignee'), L('פרויקט', 'project'), el('label', {}, 'תאריך', wd, i.due), L('שעה', 'time'), L('חזרה', 'repeat'), L('עדיפות', 'priority'), full || t.notes ? L('הערות', 'notes', 1) : '');
-  return { box, get() { const o = {}; for (const k in i) o[k] = i[k].value.trim(); o.newProject = o.project === '+' ? t.newProject : ''; if (o.newProject) o.project = ''; return o; } };
+  const name = el('input', { maxlength: 60 }), np = el('label', { class: 'w', hidden: true }, 'שם הפרויקט החדש', name); i.project.onchange = () => { np.hidden = i.project.value !== '++'; if (!np.hidden) name.focus(); };
+  const box = el('div', { class: 'f' }, L('משימה', 'title', 1), L('אחראי', 'assignee'), L('פרויקט', 'project'), np, el('label', {}, 'תאריך', wd, i.due), L('שעה', 'time'), L('חזרה', 'repeat'), L('עדיפות', 'priority'), full || t.notes ? L('הערות', 'notes', 1) : '');
+  return { box, get() { const o = {}; for (const k in i) o[k] = i[k].value.trim(); o.newProject = o.project === '+' ? t.newProject : ''; if (o.newProject) o.project = ''; if (o.project === '++') { o.project = ''; o.open = name.value.trim(); } return o; } };
 }
 let cur, cf;
 function edit(t) { cur = t; cf = fields(t, true); $('editT').textContent = 'עריכת משימה'; $('efields').replaceChildren(cf.box); $('editDlg').showModal(); }
-$('eform').onsubmit = async e => { e.preventDefault(); const o = cf.get(), t = cur; if (!o.title) return; $('editDlg').close(); if (await change('update', [t.id, o], patch(t.id, o))) toast('נשמר'); };
+$('eform').onsubmit = async e => { e.preventDefault(); const o = cf.get(), t = cur; if (!o.title) return; $('editDlg').close(); const open = o.open; delete o.open; if (open) { const p = await makeProj(open); if (!p) return; o.project = p.id; } if (await change('update', [t.id, o], patch(t.id, o))) toast('נשמר'); };
 $('edel').onclick = async () => { const t = cur; $('editDlg').close(); if (await change('remove', [t.id], l => l.filter(x => x.id !== t.id))) toast('נמחקה', () => change('restore', [t])); };
 
 /* ---------- תור: כל הקלטה או טקסט נשמרים במכשיר, נשלחים ברקע ונכנסים ישר לרשימה ---------- */
@@ -146,7 +147,7 @@ async function send(q) {
   if (q.raw) try { audio = await wav(new Blob([q.raw])); } catch (_) { q.busy = false; q.tries = 99; q.error = 'לא הצלחתי לקרוא את ההקלטה.'; render(); return; }
   // אם הסידור כבר הוכן בזמן הדיבור, נשאר רק להוסיף. המזהים קבועים, ולכן שליחה חוזרת לא מכפילה.
   const ready = q.ready && await q.ready; let r;
-  if (ready && ready.ok && ready.tasks.length) { const l = ready.tasks.map((t, i) => ({ ...t, id: q.id + '-' + i })); r = await call('add', l); if (r.ok) { r.added = l.map(t => t.id); r.first = l[0].title; } }
+  if (ready && ready.ok && ready.tasks.length && !(ready.open || []).length) { const l = ready.tasks.map((t, i) => ({ ...t, id: q.id + '-' + i })); r = await call('add', l); if (r.ok) { r.added = l.map(t => t.id); r.first = l[0].title; } }
   else r = await call('quick', q.id, q.text || '', audio);
   q.busy = false;
   if (!r.ok) {
@@ -155,8 +156,11 @@ async function send(q) {
   }
   await forget(q); if (pending) { render(); setTimeout(sync, 2500); } else { ++seq; take(r); }
   const n = r.added.length;
-  if (!n) toast(r.again ? 'המשימות כבר ברשימה' : 'לא שמעתי דיבור בהקלטה.');
-  else toast(n === 1 ? 'נוספה: ' + r.first : 'נוספו ' + n + ' משימות', async () => { for (const id of r.added) await change('remove', [id], l => l.filter(x => x.id !== id)); });
+  const made = (r.made || []).join(', ');
+  if (made && !n) toast('נפתח פרויקט: ' + made);
+  else if (!n && (r.open || []).length) toast('הפרויקט כבר קיים: ' + r.open.join(', '));
+  else if (!n) toast(r.again ? 'המשימות כבר ברשימה' : 'לא שמעתי דיבור בהקלטה.');
+  else toast((n === 1 ? 'נוספה: ' + r.first : 'נוספו ' + n + ' משימות') + (made ? '. נפתח פרויקט: ' + made : ''), async () => { for (const id of r.added) await change('remove', [id], l => l.filter(x => x.id !== id)); });
 }
 const resend = () => Q.forEach(q => { if (!q.busy && q.tries < 6) send(q); });
 window.addEventListener('online', resend); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resend(); });
@@ -243,12 +247,14 @@ async function wav(blob) {
 
 /* ---------- תפריט ופרויקטים ---------- */
 let pcur;
+const named = n => S.projects.find(p => p.name.trim().toLowerCase() === n.trim().toLowerCase());
+async function makeProj(n) { return named(n) || (await change('project', ['', n, '']) ? named(n) : null); }
 function editProj(p) { pcur = p; $('menuDlg').close(); $('projT').textContent = p ? 'עריכת פרויקט' : 'פרויקט חדש'; $('pname').value = p ? p.name : ''; $('phint').value = p ? p.hint : ''; $('pdel').hidden = !p; $('projDlg').showModal(); }
 const mode = () => { $('mode').hidden = !SR; $('mode').textContent = ls.get('slow') === '1' ? 'מעבר לזיהוי מהיר בזמן הדיבור' : 'מעבר להקלטה רגילה (איטית יותר)'; };
 $('mode').onclick = () => { ls.set('slow', ls.get('slow') === '1' ? '' : '1'); mode(); };
-$('menuBtn').onclick = () => { mode(); $('plist').replaceChildren(...S.projects.map(p => el('button', { onclick: () => editProj(p) }, p.name))); $('menuDlg').showModal(); };
-$('pnew').onclick = () => editProj(null);
-$('pform').onsubmit = async e => { e.preventDefault(); const p = pcur; $('projDlg').close(); if (await change('project', [p ? p.id : '', $('pname').value, $('phint').value])) toast('הפרויקט נשמר'); };
+$('menuBtn').onclick = () => { mode(); $('phead').hidden = !S.projects.length; $('plist').replaceChildren(...S.projects.map(p => el('button', { onclick: () => editProj(p) }, p.name))); $('menuDlg').showModal(); };
+$('pnew').onclick = $('padd').onclick = () => editProj(null);
+$('pform').onsubmit = async e => { e.preventDefault(); const p = pcur; $('projDlg').close(); if (await change('project', [p ? p.id : '', $('pname').value, $('phint').value])) toast(p ? 'הפרויקט נשמר' : 'הפרויקט נפתח'); };
 $('pdel').onclick = async () => { const p = pcur; if ($('pdel').dataset.sure !== p.id) { $('pdel').dataset.sure = p.id; $('pdel').textContent = 'למחוק? המשימות יישארו'; return; } $('projDlg').close(); if (await change('dropProject', [p.id])) toast('הפרויקט נמחק. המשימות שלו נשארו.'); };
 $('projDlg').onclose = () => { $('pdel').dataset.sure = ''; $('pdel').textContent = 'מחיקה'; };
 $('mail').onclick = async () => { $('menuDlg').close(); toast('שולח…'); const r = await call('email'); toast(r.ok ? 'נשלח אל ' + r.email : r.message); };

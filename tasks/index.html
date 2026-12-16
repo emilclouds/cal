@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="משימות הבית">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="icon" href="../icon-192.png">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <title>משימות הבית</title>
 </head>
 <body>
@@ -37,6 +37,7 @@
     <div class="bar">
       <label>פרויקט<select id="fproj"></select></label>
       <label>סידור לפי<select id="group"><option value="date">תאריך</option><option value="project">פרויקט</option><option value="person">אחראי</option></select></label>
+      <button id="padd" aria-label="פרויקט חדש">+ פרויקט</button>
     </div>
     <p id="net" role="status" hidden></p>
     <div id="list"></div>
@@ -60,10 +61,10 @@
   <label for="phint">מה שייך אליו? עוזר למיון האוטומטי</label><input id="phint" maxlength="200">
   <div class="row"><button class="primary">שמירה</button><button type="button" data-close>ביטול</button><button type="button" class="danger" id="pdel">מחיקה</button></div></form></dialog>
 
-<dialog id="menuDlg" aria-labelledby="menuT"><h2 id="menuT">תפריט</h2><div id="plist"></div>
+<dialog id="menuDlg" aria-labelledby="menuT"><h2 id="menuT">תפריט</h2><p id="phead" class="soft">הפרויקטים שלכם. לחיצה על פרויקט פותחת עריכה ומחיקה.</p><div id="plist"></div>
   <div class="stack"><button id="pnew">פרויקט חדש</button><button id="mail">שליחת אקסל למייל שלי עכשיו</button><button id="mode"></button><button id="logout" class="danger">ניתוק המכשיר הזה</button><button data-close>סגירה</button></div></dialog>
 
 <div id="toast" role="status" hidden><span id="tmsg"></span><button id="undo">בטל</button></div>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
