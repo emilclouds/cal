@@ -136,12 +136,15 @@ $('edel').onclick = async () => { const t = cur; $('editDlg').close(); if (await
 /* ---------- הבנה ותצוגה מקדימה ---------- */
 let items = [];
 const working = m => { $('rec').disabled = $('write').disabled = !!m; $('rec').lastChild.textContent = m || 'הקלטת משימות'; };
-async function understand(text, audio) {
+const same = s => s.replace(/[\s.,!?]+/g, ' ').trim();
+let early = null;   // תשובה שכבר התבקשה בזמן הפסקה בדיבור
+async function understand(text, audio, spoken) {
   working('מסדר למשימות…'); const slow = setTimeout(() => working('Gemini עמוס, עוד רגע…'), 12000);
-  const r = await call('understand', text, audio); clearTimeout(slow); working('');
+  let r = early && text && same(early.text) === same(text) ? await early.p : null; early = null;
+  if (!r || !r.ok) r = await call('understand', text, audio); clearTimeout(slow); working('');
   if (!r.ok) { if (r.code === 'AUTH') logout(r.message); else { toast(r.message); if (text) { $('text').value = text; $('textDlg').showModal(); } else toast(r.message + ' ההקלטה נשמרה.', () => understand('', audio), 'ניסיון חוזר'); } return; }
   if (!r.tasks.length) { toast(r.transcript ? 'לא מצאתי משימה. שמעתי: ' + r.transcript : 'לא שמעתי דיבור. נסו שוב קרוב יותר למיקרופון.'); return; }
-  $('text').value = ''; $('heard').textContent = (audio ? 'שמעתי: ' : 'כתבתם: ') + r.transcript;
+  $('text').value = ''; $('heard').textContent = (audio || spoken ? 'שמעתי: ' : 'כתבתם: ') + r.transcript;
   items = r.tasks.map(t => ({ id: uid(), f: fields(t) })); drawPrev(); $('prevDlg').showModal();
 }
 function drawPrev() {
@@ -150,25 +153,67 @@ function drawPrev() {
 }
 $('prevAdd').onclick = async () => {
   const l = items.map(x => ({ ...x.f.get(), id: x.id })); if (l.some(t => !t.title)) { toast('יש משימה בלי תוכן.'); return; }
-  $('prevAdd').disabled = true; const r = await change('add', [l]); $('prevAdd').disabled = false;
-  if (r) { $('prevDlg').close(); toast(l.length === 1 ? 'המשימה נוספה' : 'נוספו ' + l.length + ' משימות'); }
+  const mine = items, now = new Date().toISOString(); $('prevDlg').close();
+  if (await change('add', [l], x => x.concat(l.map(t => ({ ...t, done: '', createdAt: now, createdBy: S.me }))))) toast(l.length === 1 ? 'המשימה נוספה' : 'נוספו ' + l.length + ' משימות');
+  else if (SERVER && !document.querySelector('dialog[open]')) { items = mine; drawPrev(); $('prevDlg').showModal(); }
 };
 $('write').onclick = () => { $('textDlg').showModal(); $('text').focus(); };
 $('tform').onsubmit = e => { e.preventDefault(); const t = $('text').value.trim(); if (!t) return; $('textDlg').close(); understand(t, null); };
 
-/* ---------- הקלטה ---------- */
+/* ---------- זיהוי דיבור בטלפון: הטקסט מופיע תוך כדי דיבור, ורק הוא נשלח ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let ear = null;
+// באנדרואיד כל תוצאה חוזרת על הקודמת ומוסיפה לה, ובמחשב כל תוצאה היא קטע חדש.
+function joined(results) {
+  const out = [];
+  for (const r of results) { const t = r[0].transcript.trim(), last = out[out.length - 1]; if (!t) continue; if (last && (t + ' ').startsWith(last + ' ')) out[out.length - 1] = t; else if (!last || !(last + ' ').startsWith(t + ' ')) out.push(t); }
+  return out.join(' ');
+}
+function listen() {
+  const e = ear = { done: [], cur: '', fails: 0, sent: 0, over: false }; early = null;
+  const text = () => e.done.concat(e.cur).filter(Boolean).join(' ').slice(0, 6000);
+  const quit = () => { e.over = true; clearInterval(tick); clearTimeout(e.pause); clearTimeout(e.wait); clearTimeout(e.help); try { e.sr.abort(); } catch (_) { /* כבר נעצר */ } ear = null; $('recDlg').close(); };
+  e.cancel = quit;
+  e.swap = () => { quit(); ls.set('slow', '1'); record(); };     // מעבר להקלטה רגילה, ונשאר כך במכשיר הזה
+  e.finish = () => { const t = text(); if (e.over) return; quit(); if (t) understand(t, null, true); else toast('לא נקלט דיבור.', () => { ls.set('slow', '1'); record(); }, 'הקלטה רגילה'); };
+  e.stop = () => { if (e.ending) return; e.ending = true; try { e.sr.stop(); } catch (_) { e.finish(); return; } e.wait = setTimeout(e.finish, 1200); };
+  const open = () => {
+    const sr = e.sr = new SR(), began = Date.now(); let got = false; sr.lang = 'he-IL'; sr.continuous = true; sr.interimResults = true;
+    sr.onresult = v => {
+      if (e.over || e.sr !== sr) return; got = true; e.fails = 0; e.cur = joined(v.results); const t = text(); $('live').textContent = t; $('live').scrollTop = 1e6; $('recHint').hidden = true; $('recAlt').hidden = true; clearTimeout(e.help); clearTimeout(e.pause);
+      if (!e.ending && e.sent < 3) e.pause = setTimeout(() => { if (!e.over && t && !(early && same(early.text) === same(t))) { e.sent++; early = { text: t, p: call('understand', t, null) }; } }, 900);
+    };
+    sr.onerror = v => { if (!e.over && e.sr === sr && !['no-speech', 'aborted'].includes(v.error)) { if (text()) e.stop(); else if (['network', 'not-allowed'].includes(v.error)) { quit(); record(); } else e.swap(); } };
+    sr.onend = () => {
+      if (e.over || e.sr !== sr) return; e.done.push(e.cur); e.cur = ''; if (e.ending) { e.finish(); return; }
+      if (!got && Date.now() - began < 1000 && ++e.fails > 2) { if (text()) e.finish(); else e.swap(); return; }
+      setTimeout(() => { if (!e.over && !e.ending) open(); else if (e.ending) e.finish(); }, 60);      // הדפדפן עוצר אחרי שקט: ממשיכים להקשיב
+    };
+    try { sr.start(); } catch (_) { e.swap(); }
+  };
+  $('live').textContent = ''; $('recHint').hidden = false; $('recAlt').hidden = true; $('recT').textContent = 'מקשיב'; clock(e.stop); $('recDlg').showModal();
+  e.help = setTimeout(() => { $('recAlt').hidden = false; }, 5000); open();
+}
+$('recAlt').onclick = () => { if (ear) ear.swap(); };
+
+/* ---------- הקלטה רגילה: כשאין זיהוי דיבור בדפדפן ---------- */
 let recorder, stream, chunks, t0, tick, keep;
-$('rec').onclick = async () => {
+function clock(full) {
+  t0 = Date.now(); const draw = () => { const s = Math.floor((Date.now() - t0) / 1000); $('clock').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); if (Date.now() - t0 > MAX_REC) full(); }; draw(); tick = setInterval(draw, 250);
+}
+$('rec').onclick = () => { if (SR && ls.get('slow') !== '1') listen(); else record(); };
+async function record() {
   if (!navigator.mediaDevices || !window.MediaRecorder) { toast('הדפדפן הזה לא תומך בהקלטה. אפשר להכתיב דרך "כתיבה".'); return; }
   $('rec').disabled = true;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (_) { toast('אין הרשאה למיקרופון. אשרו אותה בהגדרות הדפדפן, או השתמשו ב"כתיבה".'); return; } finally { $('rec').disabled = false; }
   const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t));
   chunks = []; keep = false; recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
-  recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); }; recorder.onstop = recorded; recorder.start(); t0 = Date.now();
-  const draw = () => { const s = Math.floor((Date.now() - t0) / 1000); $('clock').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); if (Date.now() - t0 > MAX_REC) end(true); }; draw(); tick = setInterval(draw, 250); $('recDlg').showModal();
-};
+  recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); }; recorder.onstop = recorded; recorder.start();
+  $('live').textContent = ''; $('recHint').hidden = false; $('recAlt').hidden = true; $('recT').textContent = 'מקליט'; clock(() => end(true)); $('recDlg').showModal();
+}
 function end(k) { clearInterval(tick); if (recorder && recorder.state !== 'inactive') { keep = k; recorder.stop(); } }
-$('recStop').onclick = () => end(true); $('recCancel').onclick = () => end(false); $('recDlg').oncancel = e => { e.preventDefault(); end(false); };
+$('recStop').onclick = () => { if (ear) ear.stop(); else end(true); };
+const drop = () => { if (ear) ear.cancel(); else end(false); }; $('recCancel').onclick = drop; $('recDlg').oncancel = e => { e.preventDefault(); drop(); };
 async function recorded() {
   const dur = Date.now() - t0; stream.getTracks().forEach(t => t.stop()); $('recDlg').close(); if (!keep) return;
   if (dur < MIN_REC || !chunks.length) { toast('ההקלטה קצרה מדי.'); return; }
@@ -188,7 +233,9 @@ async function wav(blob) {
 /* ---------- תפריט ופרויקטים ---------- */
 let pcur;
 function editProj(p) { pcur = p; $('menuDlg').close(); $('projT').textContent = p ? 'עריכת פרויקט' : 'פרויקט חדש'; $('pname').value = p ? p.name : ''; $('phint').value = p ? p.hint : ''; $('pdel').hidden = !p; $('projDlg').showModal(); }
-$('menuBtn').onclick = () => { $('plist').replaceChildren(...S.projects.map(p => el('button', { onclick: () => editProj(p) }, p.name))); $('menuDlg').showModal(); };
+const mode = () => { $('mode').hidden = !SR; $('mode').textContent = ls.get('slow') === '1' ? 'מעבר לזיהוי מהיר בזמן הדיבור' : 'מעבר להקלטה רגילה (איטית יותר)'; };
+$('mode').onclick = () => { ls.set('slow', ls.get('slow') === '1' ? '' : '1'); mode(); };
+$('menuBtn').onclick = () => { mode(); $('plist').replaceChildren(...S.projects.map(p => el('button', { onclick: () => editProj(p) }, p.name))); $('menuDlg').showModal(); };
 $('pnew').onclick = () => editProj(null);
 $('pform').onsubmit = async e => { e.preventDefault(); const p = pcur; $('projDlg').close(); if (await change('project', [p ? p.id : '', $('pname').value, $('phint').value])) toast('הפרויקט נשמר'); };
 $('pdel').onclick = async () => { const p = pcur; if ($('pdel').dataset.sure !== p.id) { $('pdel').dataset.sure = p.id; $('pdel').textContent = 'למחוק? המשימות יישארו'; return; } $('projDlg').close(); if (await change('dropProject', [p.id])) toast('הפרויקט נמחק. המשימות שלו נשארו.'); };

@@ -31,6 +31,7 @@ footer .wrap{display:flex;gap:10px}#rec{flex:1;background:var(--go);border-color
 #rec svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 dialog{width:min(560px,calc(100% - 20px));max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:16px;background:var(--bg);color:var(--ink);padding:18px}dialog::backdrop{background:#000a}
 #clock{font-size:52px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--go);text-align:center}
+#live{font-size:20px;max-height:40dvh;overflow:auto;overflow-wrap:anywhere}#recAlt{width:100%;margin-top:8px}
 .f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}.f .w{grid-column:1/-1}
 .card{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}.card .rm{color:var(--red);border:0;padding:4px 0;min-height:36px}
 #plist{display:grid;gap:6px}#plist button{text-align:start;overflow-wrap:anywhere}

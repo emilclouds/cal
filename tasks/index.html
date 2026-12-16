@@ -44,8 +44,9 @@
   <footer><div class="wrap"><button id="write">כתיבה</button><button id="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>הקלטת משימות</button></div></footer>
 </div>
 
-<dialog id="recDlg" aria-labelledby="recT"><h2 id="recT">מקליט</h2><p id="clock">0:00</p><p id="recHint">דברו חופשי, למשל: "דנה תקנה חלב מחר, אני אתקשר לקבלן ביום ראשון בעשר".</p>
-  <div class="row"><button class="primary" id="recStop">סיימתי</button><button id="recCancel">ביטול</button></div></dialog>
+<dialog id="recDlg" aria-labelledby="recT"><h2 id="recT">מקליט</h2><p id="clock">0:00</p><p id="live" aria-live="polite"></p><p id="recHint">דברו חופשי, למשל: "דנה תקנה חלב מחר, אני אתקשר לקבלן ביום ראשון בעשר".</p>
+  <div class="row"><button class="primary" id="recStop">סיימתי</button><button id="recCancel">ביטול</button></div>
+  <button id="recAlt" hidden>הטקסט לא מופיע? מעבר להקלטה רגילה</button></dialog>
 
 <dialog id="textDlg" aria-labelledby="textT"><form id="tform"><h2 id="textT">כתיבת משימות</h2>
   <label for="text">כתבו חופשי, גם כמה משימות יחד</label><textarea id="text" rows="5"></textarea>
@@ -63,7 +64,7 @@
   <div class="row"><button class="primary">שמירה</button><button type="button" data-close>ביטול</button><button type="button" class="danger" id="pdel">מחיקה</button></div></form></dialog>
 
 <dialog id="menuDlg" aria-labelledby="menuT"><h2 id="menuT">תפריט</h2><div id="plist"></div>
-  <div class="stack"><button id="pnew">פרויקט חדש</button><button id="mail">שליחת אקסל למייל שלי עכשיו</button><button id="logout" class="danger">ניתוק המכשיר הזה</button><button data-close>סגירה</button></div></dialog>
+  <div class="stack"><button id="pnew">פרויקט חדש</button><button id="mail">שליחת אקסל למייל שלי עכשיו</button><button id="mode"></button><button id="logout" class="danger">ניתוק המכשיר הזה</button><button data-close>סגירה</button></div></dialog>
 
 <div id="toast" role="status" hidden><span id="tmsg"></span><button id="undo">בטל</button></div>
 <script src="app.js"></script>
