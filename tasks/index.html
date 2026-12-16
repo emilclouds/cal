@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1b2a52">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="משימות הבית">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="style.css">
+<title>משימות הבית</title>
+</head>
+<body>
+<section id="setup" hidden>
+  <h1>משימות הבית</h1>
+  <p>הדביקו כאן את קישור הכניסה האישי שקיבלתם. עושים את זה פעם אחת בכל מכשיר.</p>
+  <form id="sform">
+    <label for="link">קישור כניסה</label>
+    <textarea id="link" dir="ltr" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <button class="primary">כניסה</button>
+  </form>
+  <p id="smsg" role="alert"></p>
+  <p class="soft">הקישור נשמר רק במכשיר הזה. אל תעבירו אותו הלאה: מי שמחזיק בו נכנס למשימות.</p>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <div class="wrap top"><div><h1>משימות הבית</h1><p id="sub"></p></div><button id="menuBtn" aria-haspopup="dialog">תפריט</button></div>
+    <div class="wrap chips" id="people" role="group" aria-label="סינון לפי אדם"></div>
+  </header>
+  <main class="wrap">
+    <div class="bar">
+      <label>פרויקט<select id="fproj"></select></label>
+      <label>סידור לפי<select id="group"><option value="date">תאריך</option><option value="project">פרויקט</option><option value="person">אחראי</option></select></label>
+    </div>
+    <p id="net" role="status" hidden></p>
+    <div id="list"></div>
+  </main>
+  <footer><div class="wrap"><button id="write">כתיבה</button><button id="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>הקלטת משימות</button></div></footer>
+</div>
+
+<dialog id="recDlg" aria-labelledby="recT"><h2 id="recT">מקליט</h2><p id="clock">0:00</p><p id="recHint">דברו חופשי, למשל: "דנה תקנה חלב מחר, אני אתקשר לקבלן ביום ראשון בעשר".</p>
+  <div class="row"><button class="primary" id="recStop">סיימתי</button><button id="recCancel">ביטול</button></div></dialog>
+
+<dialog id="textDlg" aria-labelledby="textT"><form id="tform"><h2 id="textT">כתיבת משימות</h2>
+  <label for="text">כתבו חופשי, גם כמה משימות יחד</label><textarea id="text" rows="5"></textarea>
+  <div class="row"><button class="primary">סדר למשימות</button><button type="button" data-close>ביטול</button></div></form></dialog>
+
+<dialog id="prevDlg" aria-labelledby="prevT"><h2 id="prevT">בדיקה לפני הוספה</h2><p id="heard" class="soft"></p><div id="prev"></div>
+  <div class="row"><button class="primary" id="prevAdd"></button><button data-close>ביטול</button></div></dialog>
+
+<dialog id="editDlg" aria-labelledby="editT"><form id="eform"><h2 id="editT"></h2><div id="efields"></div>
+  <div class="row"><button class="primary">שמירה</button><button type="button" data-close>ביטול</button><button type="button" class="danger" id="edel">מחיקה</button></div></form></dialog>
+
+<dialog id="projDlg" aria-labelledby="projT"><form id="pform"><h2 id="projT"></h2>
+  <label for="pname">שם הפרויקט</label><input id="pname" maxlength="60" required>
+  <label for="phint">מה שייך אליו? עוזר למיון האוטומטי</label><input id="phint" maxlength="200">
+  <div class="row"><button class="primary">שמירה</button><button type="button" data-close>ביטול</button><button type="button" class="danger" id="pdel">מחיקה</button></div></form></dialog>
+
+<dialog id="menuDlg" aria-labelledby="menuT"><h2 id="menuT">תפריט</h2><div id="plist"></div>
+  <div class="stack"><button id="pnew">פרויקט חדש</button><button id="mail">שליחת אקסל למייל שלי עכשיו</button><button id="logout" class="danger">ניתוק המכשיר הזה</button><button data-close>סגירה</button></div></dialog>
+
+<div id="toast" role="status" hidden><span id="tmsg"></span><button id="undo">בטל</button></div>
+<script src="app.js"></script>
+</body>
+</html>

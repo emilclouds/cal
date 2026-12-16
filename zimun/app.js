@@ -353,6 +353,4 @@ function showUpdate(r) {
       el('button', { onclick: () => { card.textContent = ''; } }, 'לא'))));
 }
 
-/* ---------- התקנה כאפליקציה ---------- */
-if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => { /* לא קריטי */ }); }
 boot();
