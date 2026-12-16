@@ -23,12 +23,12 @@ const dateText = s => { if (!s) return ''; const n = Math.round((at(s) - at(plus
 const repText = t => t.repeat === 'weekly' && (t.base || t.due) ? 'כל יום ' + DAYS[at(t.base || t.due).getDay()] : t.repeat ? REP[t.repeat] || '' : '';
 const proj = id => S.projects.find(p => p.id === id);
 let tt, undoF;
-function toast(m, undo) { $('tmsg').textContent = m; undoF = undo; $('undo').hidden = !undo; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; }, undo ? 8000 : 5000); }
+function toast(m, undo, label) { $('tmsg').textContent = m; undoF = undo; $('undo').textContent = label || 'בטל'; $('undo').hidden = !undo; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; }, label ? 60000 : undo ? 8000 : 5000); }
 $('undo').onclick = () => { $('toast').hidden = true; if (undoF) undoF(); };
 document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
 
 async function call(fn, ...args) {
-  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), fn === 'understand' ? 150000 : 45000);
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), fn === 'understand' ? 100000 : 45000);
   try {
     // text/plain: בקשה "פשוטה", כי Apps Script לא תומך ב-preflight
     const r = await fetch(SERVER, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, pin: PIN, args }), signal: ctl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
@@ -137,8 +137,9 @@ $('edel').onclick = async () => { const t = cur; $('editDlg').close(); if (await
 let items = [];
 const working = m => { $('rec').disabled = $('write').disabled = !!m; $('rec').lastChild.textContent = m || 'הקלטת משימות'; };
 async function understand(text, audio) {
-  working('מסדר למשימות…'); const r = await call('understand', text, audio); working('');
-  if (!r.ok) { if (r.code === 'AUTH') logout(r.message); else { toast(r.message); if (text) { $('text').value = text; $('textDlg').showModal(); } } return; }
+  working('מסדר למשימות…'); const slow = setTimeout(() => working('Gemini עמוס, עוד רגע…'), 12000);
+  const r = await call('understand', text, audio); clearTimeout(slow); working('');
+  if (!r.ok) { if (r.code === 'AUTH') logout(r.message); else { toast(r.message); if (text) { $('text').value = text; $('textDlg').showModal(); } else toast(r.message + ' ההקלטה נשמרה.', () => understand('', audio), 'ניסיון חוזר'); } return; }
   if (!r.tasks.length) { toast(r.transcript ? 'לא מצאתי משימה. שמעתי: ' + r.transcript : 'לא שמעתי דיבור. נסו שוב קרוב יותר למיקרופון.'); return; }
   $('text').value = ''; $('heard').textContent = (audio ? 'שמעתי: ' : 'כתבתם: ') + r.transcript;
   items = r.tasks.map(t => ({ id: uid(), f: fields(t) })); drawPrev(); $('prevDlg').showModal();
